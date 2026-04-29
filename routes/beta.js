@@ -10,7 +10,7 @@ router.post('/verify', (req, res) => {
     const { password } = req.body;
     if (!password) return res.status(400).json({ error: 'Password required' });
 
-    if (password === process.env.ACCESS_PASSWORD) {
+    if (password === (process.env.ACCESS_PASSWORD || process.env.ACESS_PASSWORD)) {
         return res.json({ success: true });
     }
 
