@@ -1,3 +1,8 @@
+// Force IPv4 DNS resolution BEFORE any modules are loaded.
+// Node.js defaults to IPv6 first; routellm.abacus.ai resolves to IPv6
+// addresses that are unreachable on this machine, causing ETIMEDOUT.
+require('dns').setDefaultResultOrder('ipv4first');
+
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
@@ -10,6 +15,8 @@ const portfolioRoutes = require('./routes/portfolio');
 const agentRoutes = require('./routes/agent');
 const reportRoutes = require('./routes/report');
 const betaRoutes = require('./routes/beta');
+const subscriptionRoutes = require('./routes/subscription');
+
 
 const app = express();
 
@@ -29,6 +36,7 @@ app.use('/api', portfolioRoutes);
 app.use('/api/agent', agentRoutes);
 app.use('/api/report', reportRoutes);
 app.use('/api/beta', betaRoutes);
+app.use('/api/subscription', subscriptionRoutes);
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
 app.use((req, res) => {

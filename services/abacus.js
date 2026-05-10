@@ -1,4 +1,4 @@
-const axios = require('axios');
+// Replaced Axios with native Node fetch for better Happy Eyeballs / networking backoff on dual-stack environments
 
 const ABACUS_BASE_URL = process.env.ABACUS_API_URL || 'https://routellm.abacus.ai/v1';
 const ABACUS_API_KEY = process.env.ABACUS_API_KEY;
@@ -32,29 +32,44 @@ async function chat(userMessage, history = [], userContext = '') {
         ? `${SYSTEM_PROMPT}\n\nCURRENT USER PORTFOLIO CONTEXT:\n${userContext}`
         : SYSTEM_PROMPT;
 
-    // RouteLLM is OpenAI-compatible — use /v1/chat/completions
-    const response = await axios.post(
-        `${ABACUS_BASE_URL}/chat/completions`,
-        {
-            model: 'gpt-5-mini',   // or 'claude-opus-4-6'
-            messages: [
-                { role: 'system', content: fullSystemPrompt },
-                ...messages,
-            ],
-            max_tokens: 1024,
-        },
-        {
+    let responseData;
+    let statusCode;
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
+
+        const response = await fetch(`${ABACUS_BASE_URL}/chat/completions`, {
+            method: 'POST',
             headers: {
                 'Authorization': `Bearer ${ABACUS_API_KEY}`,
                 'Content-Type': 'application/json',
             },
-            timeout: 60000,
-        }
-    );
+            body: JSON.stringify({
+                model: 'gpt-5-mini', // or 'claude-opus-4-6'
+                messages: [
+                    { role: 'system', content: fullSystemPrompt },
+                    ...messages,
+                ],
+                max_tokens: 1024,
+            }),
+            signal: controller.signal
+        });
+        clearTimeout(timeoutId);
 
-    const choice = response.data.choices[0];
-    const content = choice.message.content || '';
-    const toolCall = choice.message.tool_calls?.[0] || null;
+        statusCode = response.status;
+        responseData = await response.json();
+
+        if (!response.ok) {
+            throw new Error(`HTTP Error ${statusCode}: ${JSON.stringify(responseData)}`);
+        }
+    } catch (err) {
+        const isTimeout = err.name === 'AbortError' || err.message.includes('timeout');
+        throw new Error(`Abacus API error (${isTimeout ? 'ETIMEDOUT' : statusCode || 'network'}): ${err.message}`);
+    }
+
+    const choice = responseData?.choices?.[0];
+    const content = choice?.message?.content || '';
+    const toolCall = choice?.message?.tool_calls?.[0] || null;
 
     return { content, toolCall };
 }

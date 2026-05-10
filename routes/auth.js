@@ -50,13 +50,13 @@ const crypto = require('crypto');
 const authMiddleware = require('../middleware/auth');
 
 // Encryption helpers
-const ENCRYPTION_KEY = process.env.SHARD_ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex'); // 32 bytes for AES-256
+const ENCRYPTION_KEY = process.env.SHARD_ENCRYPTION_KEY || 'athena_local_dev_encryption_key_12'; // 32 characters
 const IV_LENGTH = 16;
 
 function encrypt(text) {
     if (!text) return null;
     let iv = crypto.randomBytes(IV_LENGTH);
-    let cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY, 'hex').slice(0, 32), iv);
+    let cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY, 'utf-8').slice(0, 32), iv);
     let encrypted = cipher.update(text);
     encrypted = Buffer.concat([encrypted, cipher.final()]);
     return iv.toString('hex') + ':' + encrypted.toString('hex');
@@ -64,13 +64,18 @@ function encrypt(text) {
 
 function decrypt(text) {
     if (!text) return null;
-    let textParts = text.split(':');
-    let iv = Buffer.from(textParts.shift(), 'hex');
-    let encryptedText = Buffer.from(textParts.join(':'), 'hex');
-    let decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY, 'hex').slice(0, 32), iv);
-    let decrypted = decipher.update(encryptedText);
-    decrypted = Buffer.concat([decrypted, decipher.final()]);
-    return decrypted.toString();
+    try {
+        let textParts = text.split(':');
+        let iv = Buffer.from(textParts.shift(), 'hex');
+        let encryptedText = Buffer.from(textParts.join(':'), 'hex');
+        let decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY, 'utf-8').slice(0, 32), iv);
+        let decrypted = decipher.update(encryptedText);
+        decrypted = Buffer.concat([decrypted, decipher.final()]);
+        return decrypted.toString();
+    } catch (err) {
+        console.error('[auth/decrypt] Decryption failed. Likely a missing or rotated SHARD_ENCRYPTION_KEY.', err.message);
+        return null;
+    }
 }
 
 /**

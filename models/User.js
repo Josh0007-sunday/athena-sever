@@ -65,8 +65,18 @@ const userSchema = new mongoose.Schema(
             enum: ['free', 'pro'],
             default: 'free',
         },
+        // Pro subscription expiry
+        proExpiresAt: {
+            type: Date,
+            default: null,
+        },
     },
     { timestamps: true }
 );
+
+// Virtual: true only when tier is 'pro' AND subscription hasn't expired
+userSchema.virtual('isPro').get(function () {
+    return this.tier === 'pro' && this.proExpiresAt != null && new Date() < new Date(this.proExpiresAt);
+});
 
 module.exports = mongoose.model('User', userSchema);

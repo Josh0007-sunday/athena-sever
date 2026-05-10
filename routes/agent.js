@@ -9,9 +9,18 @@ const { verifyFeePaid, getUsdcBalance } = require('../services/solana');
 const Action = require('../models/Action');
 const authMiddleware = require('../middleware/auth');
 
+// ── Helper: check if user has active Pro subscription ─────────────────────────
+function isProUser(user) {
+    return user.tier === 'pro' && user.proExpiresAt && new Date() < new Date(user.proExpiresAt);
+}
+
 // ── Helper: enforce fee for write actions ──────────────────────────────────────
 async function checkFee(req, res) {
-    const { feeTxSig, walletAddress } = req.body;
+    // Pro users bypass the per-action 0.1 USDC fee entirely
+    if (isProUser(req.user)) {
+        return 'pro-tier-bypass';
+    }
+    const { feeTxSig } = req.body;
     if (!feeTxSig) {
         res.status(400).json({ error: 'feeTxSig required — pay 0.1 USDC to Athena treasury first' });
         return null;
@@ -78,17 +87,24 @@ System Note: The user's on-chain identity (Solana address) is NOT yet fully link
 Current internal identifier: ${walletAddress}
 
 IMPORTANT: Do NOT refer to this internal identifier as a wallet address. 
-Instruct the user to:
-1. Click the link in their email (Shard Activation) to initialize their secure treasury wallet OR,
-2. Connect a native wallet (like Phantom) via the header to link an existing address.
+Instruct the user to connect a native wallet (like Phantom) via the header to link an existing address.
 `;
+        }
+
+        // Inject subscription tier so Athena adjusts fee messaging
+        const proUser = isProUser(req.user);
+        if (proUser) {
+            context += `\n\nSubscription: PRO — This user pays zero per-action fees. NEVER mention the 0.1 USDC fee.`;
+        } else {
+            context += `\n\nSubscription: FREE — Remind the user that each write action costs 0.1 USDC paid on-chain first.`;
         }
 
         const { content, toolCall } = await chat(message, history, context);
 
+        // Suppress fee requirement for Pro subscribers
         // Detect write-action intents from the Claude response
         const writeKeywords = ['deposit', 'withdraw', 'rebalance', 'dca', 'recurring'];
-        const requiresFee = writeKeywords.some((kw) => message.toLowerCase().includes(kw));
+        const requiresFee = !proUser && writeKeywords.some((kw) => message.toLowerCase().includes(kw));
 
         res.json({
             response: content,
